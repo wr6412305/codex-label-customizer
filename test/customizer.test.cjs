@@ -52,6 +52,7 @@ test("targets the original button and retains its menu action and accessible nam
   assert.equal(page.document.querySelector("button"), original);
   assert.equal(original.querySelector("span").textContent, " Claude ");
   assert.ok(original.querySelector("span").hasAttribute(weight));
+  assert.equal(page.document.defaultView.getComputedStyle(original.querySelector("span")).fontWeight, "600");
   assert.ok(original.querySelector("svg").hasAttribute(chevron));
   assert.equal(original.getAttribute("aria-label"), zh);
   assert.equal(page.document.querySelector("h1").textContent, "Codex");
@@ -169,7 +170,9 @@ test("replaces the visible SVG wordmark, not the sr-only text in the current Cod
   assert.ok(arrow.hasAttribute(chevron));
   assert.equal(glyph.hasAttribute(chevron), false);
   assert.equal(page.document.querySelector("button").getAttribute("aria-label"), zh);
-  assert.match(page.document.querySelector(style).textContent, /content:\s*attr\(data-codex-label-customizer-display\)/);
+  const css = page.document.querySelector(style).textContent;
+  assert.match(css, /\[data-codex-label-customizer-display\]\s*\{\s*font-family: inherit !important;/);
+  assert.match(css, /content:\s*attr\(data-codex-label-customizer-display\);\s*font-weight:\s*600;/);
 
   page.cleanup[0]();
   assert.equal(page.document.querySelector(`[${display}]`), null);

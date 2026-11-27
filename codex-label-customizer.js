@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Codex Label Customizer
 // @namespace    codex-label-customizer
-// @version      1.0.1
+// @version      1.0.2
 // @description  Customize the visible mode-switch label in Codex++.
 // @match        app://-/*
 // @run-at       document-start
@@ -12,6 +12,7 @@
 
   const displayLabel = "Claude";
   const hideChevron = true;
+  const labelWeight = 600;
   const runtimeKey = Symbol.for("codex-label-customizer.runtime");
   const buttonSelector = "button[aria-label]";
   const weightAttr = "data-codex-label-customizer-weight";
@@ -34,12 +35,13 @@
   const style = document.createElement("style");
   style.setAttribute("data-codex-plus-ext", "codex-label-customizer");
   style.textContent = `
-    [${weightAttr}] { font-weight: 700 !important; }
+    [${weightAttr}] { font-weight: ${labelWeight} !important; }
     [${chevronAttr}] { visibility: hidden !important; }
     [${wordmarkAttr}] { display: none !important; }
+    [${displayAttr}] { font-family: inherit !important; }
     [${displayAttr}]::after {
       content: attr(${displayAttr});
-      font-weight: 700;
+      font-weight: ${labelWeight};
       white-space: nowrap;
     }
   `;
