@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Codex Label Customizer
 // @namespace    codex-label-customizer
-// @version      1.0.2
-// @description  Customize the visible mode-switch label in Codex++.
+// @version      1.1.0
+// @description  Customize the visible mode-switch and menu labels in Codex++.
 // @match        app://-/*
 // @run-at       document-start
 // ==/UserScript==
@@ -15,20 +15,24 @@
   const labelWeight = 600;
   const runtimeKey = Symbol.for("codex-label-customizer.runtime");
   const buttonSelector = "button[aria-label]";
+  const menuSelector = '[role="menu"]';
+  const menuItemSelector = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
   const weightAttr = "data-codex-label-customizer-weight";
   const chevronAttr = "data-codex-label-customizer-chevron";
   const wordmarkAttr = "data-codex-label-customizer-wordmark";
   const displayAttr = "data-codex-label-customizer-display";
-  const acceptedLabels = new Set([
-    "switchmodecurrentmodecodex",
-    "切换模式当前模式codex",
-    "切換模式當前模式codex",
-    "切換模式目前模式codex",
-  ]);
+  const modeLabels = new Map([
+    "switchmodecurrentmode",
+    "切换模式当前模式",
+    "切換模式當前模式",
+    "切換模式目前模式",
+  ].flatMap((prefix) => ["codex", "chatgpt"].map((mode) => [prefix + mode, mode])));
 
   window[runtimeKey]?.dispose();
 
   let active = null;
+  let activeMenu = null;
+  let modeButton = null;
   let frame = null;
   let disposed = false;
 
@@ -46,11 +50,16 @@
     }
   `;
 
-  function isModeButton(element) {
-    return element?.matches(buttonSelector) && acceptedLabels.has(
+  function modeFor(element) {
+    if (!element?.matches(buttonSelector)) return null;
+    return modeLabels.get(
       element.getAttribute("aria-label").normalize("NFKC").toLowerCase()
         .replace(/[\s,.:;，。；：-]+/gu, ""),
     );
+  }
+
+  function isModeButton(element) {
+    return Boolean(modeFor(element));
   }
 
   function isVisible(button) {
@@ -58,12 +67,13 @@
       && getComputedStyle(button).visibility === "visible";
   }
 
-  function findLabel(button) {
-    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+  function findLabel(container, patch, accept = () => true) {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     let match = null;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const owned = node === active?.node && node.data === active.applied;
-      if ((!owned && node.data.trim() !== "Codex") || node.parentElement.closest("svg, [hidden]")) continue;
+      const owned = node === patch?.node && node.data === patch.applied;
+      if ((!owned && node.data.trim() !== "Codex")
+          || node.parentElement.closest("svg, [hidden]") || !accept(node.parentElement)) continue;
       if (match) return null;
       match = node;
     }
@@ -104,14 +114,8 @@
     displayHost?.removeAttribute(displayAttr);
   }
 
-  function reconcile() {
-    if (disposed || !document.head) return;
-    if (!style.isConnected) document.head.append(style);
-
-    const buttons = [...document.querySelectorAll(buttonSelector)]
-      .filter((button) => isModeButton(button) && isVisible(button));
-    const button = buttons.length === 1 ? buttons[0] : null;
-    const node = button ? findLabel(button) : null;
+  function reconcileButton(button) {
+    const node = button ? findLabel(button, active) : null;
     const labelHost = node?.parentElement;
     const wordmark = labelHost ? findWordmark(labelHost) : null;
     const displayHost = wordmark?.parentElement;
@@ -142,6 +146,49 @@
     }
   }
 
+  function openMenu(button) {
+    if (!button?.isConnected || button.getAttribute("aria-haspopup") !== "menu"
+        || button.getAttribute("aria-expanded") !== "true") return null;
+    const controls = button.getAttribute("aria-controls");
+    const menu = controls && document.getElementById(controls);
+    if (!menu?.matches?.(menuSelector) || menu.hidden || menu.getAttribute("aria-hidden") === "true") return null;
+    const labelledBy = menu.getAttribute("aria-labelledby");
+    return !labelledBy || labelledBy.split(/\s+/).includes(button.id) ? menu : null;
+  }
+
+  function restoreMenu() {
+    if (!activeMenu) return;
+    const { node, original, applied } = activeMenu;
+    activeMenu = null;
+    if (node.data === applied) node.data = original;
+  }
+
+  function reconcileMenu(menu) {
+    const node = menu && findLabel(menu, activeMenu, (element) => {
+      if (element.closest('.sr-only, [aria-hidden="true"]')) return false;
+      return element.closest(menuItemSelector)?.closest(menuSelector) === menu;
+    });
+    if (activeMenu?.menu === menu && activeMenu.node === node && node.data === activeMenu.applied) return;
+
+    restoreMenu();
+    if (!node || node.data.trim() !== "Codex") return;
+    const original = node.data;
+    const applied = original.replace("Codex", () => displayLabel);
+    activeMenu = { menu, node, original, applied };
+    node.data = applied;
+  }
+
+  function reconcile() {
+    if (disposed || !document.head) return;
+    if (!style.isConnected) document.head.append(style);
+
+    const buttons = [...document.querySelectorAll(buttonSelector)]
+      .filter((button) => isModeButton(button) && isVisible(button));
+    modeButton = buttons.length === 1 ? buttons[0] : null;
+    reconcileButton(modeFor(modeButton) === "codex" ? modeButton : null);
+    reconcileMenu(openMenu(modeButton));
+  }
+
   function schedule() {
     if (disposed || frame !== null) return;
     frame = requestAnimationFrame(() => {
@@ -150,21 +197,25 @@
     });
   }
 
-  function affectsButton(node) {
+  function affectsTarget(node, menu) {
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     if (!element) return false;
     const button = element.closest(buttonSelector);
-    return Boolean(active?.button.contains(element) || isModeButton(button)
+    return Boolean(modeButton?.contains(element) || isModeButton(button)
+      || (menu && (menu.contains(element) || element.contains(menu)))
+      || activeMenu?.menu.contains(element)
       || [...element.querySelectorAll(buttonSelector)].some(isModeButton));
   }
 
   const observer = new MutationObserver((records) => {
-    if (!style.isConnected || (active && !active.button.isConnected)
+    const menu = openMenu(modeButton);
+    if (!style.isConnected || (modeButton && !modeButton.isConnected)
+        || (activeMenu && activeMenu.menu !== menu)
         || records.some((record) => {
-          if (record.type !== "childList") return affectsButton(record.target);
+          if (record.type !== "childList") return affectsTarget(record.target, menu);
           if (isModeButton(record.target.closest?.(buttonSelector))
-              || active?.button.contains(record.target)) return true;
-          return [...record.addedNodes, ...record.removedNodes].some(affectsButton);
+              || modeButton?.contains(record.target) || menu?.contains(record.target)) return true;
+          return [...record.addedNodes, ...record.removedNodes].some((node) => affectsTarget(node, menu));
         })) schedule();
   });
 
@@ -175,6 +226,7 @@
     window.removeEventListener("resize", schedule);
     if (frame !== null) cancelAnimationFrame(frame);
     restore();
+    restoreMenu();
     style.remove();
     if (window[runtimeKey] === runtime) delete window[runtimeKey];
   }
@@ -188,7 +240,8 @@
     characterData: true,
     attributes: true,
     attributeFilter: [
-      "aria-label", "aria-labelledby", "aria-hidden", "role", "data-no-autosize",
+      "aria-label", "aria-labelledby", "aria-hidden", "aria-controls", "aria-expanded", "aria-haspopup",
+      "id", "role", "data-no-autosize",
       "data-icon", "data-lucide", "class", "style", "hidden",
     ],
   });

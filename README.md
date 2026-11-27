@@ -1,8 +1,8 @@
 # Codex Label Customizer
 
-A single-file [Codex++](https://github.com/BigPizzaV3/CodexPlusPlus) user script that shows **Claude** instead of **Codex** on the sidebar mode switch, without the down arrow.
+A single-file [Codex++](https://github.com/BigPizzaV3/CodexPlusPlus) user script that shows **Claude** instead of **Codex** on the sidebar mode switch and its menu item. The button's down arrow is hidden by default.
 
-It changes the displayed text inside the original button, including in builds that draw the Codex wordmark as an SVG instead of visible text. The button still opens the same menu, keeps its native hover and focus styles, and moves with the window. The active mode, model and accessibility label do not change.
+It changes the displayed text inside the original button, including in builds that draw the Codex wordmark as an SVG. Inside the linked dropdown it renames only the Codex item title, leaving its description, selection indicator and action intact. The active mode, model and button's accessibility label do not change.
 
 ## Install
 

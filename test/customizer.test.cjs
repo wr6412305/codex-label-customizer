@@ -187,3 +187,86 @@ test("leaves hidden text alone when the expected SVG wordmark is missing", async
   assert.equal(page.document.querySelector(".sr-only").textContent, "Codex");
   assert.equal(page.document.querySelector(`[${display}]`), null);
 });
+
+function modeSwitch(label = zh, contents = "Codex", expanded = false) {
+  return `<button id="mode-switch" aria-label="${label}" aria-haspopup="menu"
+    aria-expanded="${expanded}" aria-controls="mode-options">${contents}</button>`;
+}
+
+function modeMenu(id = "mode-options", labelledBy = "mode-switch") {
+  return `<div id="${id}" role="menu" aria-labelledby="${labelledBy}">
+    <div role="menuitem"><span>ChatGPT</span><span>Create and explore</span></div>
+    <div role="menuitem" data-state="checked"><div><div>
+      <span class="menu-title" style="font-weight: 500">Codex</span>
+      <span class="description">Build, debug, and ship with Codex</span>
+    </div><svg aria-hidden="false" aria-label="Selected"></svg></div></div>
+  </div>`;
+}
+
+test("renames only the title in the linked dropdown and leaves its typography and action alone", async (t) => {
+  const page = fixture(t, `${modeSwitch(zh, "Codex", true)}${modeMenu()}${modeMenu("another-menu", "another-button")}`);
+  const menu = page.document.getElementById("mode-options");
+  const title = menu.querySelector(".menu-title");
+  const item = title.closest('[role="menuitem"]');
+  const marker = item.querySelector("svg");
+  let clicks = 0;
+  item.addEventListener("click", () => { clicks++; });
+  page.run();
+  await page.settle();
+
+  assert.equal(title.textContent, "Claude");
+  assert.equal(page.document.defaultView.getComputedStyle(title).fontWeight, "500");
+  assert.equal(title.hasAttribute(weight), false);
+  assert.equal(item.querySelector(".description").textContent, "Build, debug, and ship with Codex");
+  assert.equal(item.getAttribute("data-state"), "checked");
+  assert.equal(item.querySelector("svg"), marker);
+  assert.equal(menu.querySelector('[role="menuitem"] span').textContent, "ChatGPT");
+  assert.equal(page.document.querySelector("#another-menu .menu-title").textContent, "Codex");
+  item.click();
+  assert.equal(clicks, 1);
+});
+
+test("handles a portalled menu opened from ChatGPT and restores text on close, removal and cleanup", async (t) => {
+  const page = fixture(t, modeSwitch("切换模式，当前模式：ChatGPT", "ChatGPT"));
+  const trigger = page.document.getElementById("mode-switch");
+  page.run();
+  await page.settle();
+  trigger.setAttribute("aria-expanded", "true");
+  await page.settle();
+  page.document.body.insertAdjacentHTML("beforeend", modeMenu());
+  await page.settle();
+
+  const menu = page.document.getElementById("mode-options");
+  const title = menu.querySelector(".menu-title");
+  assert.equal(trigger.textContent, "ChatGPT");
+  assert.equal(title.textContent, "Claude");
+  trigger.setAttribute("aria-expanded", "false");
+  await page.settle();
+  assert.equal(title.textContent, "Codex");
+
+  trigger.setAttribute("aria-expanded", "true");
+  await page.settle();
+  assert.equal(title.textContent, "Claude");
+  menu.remove();
+  await page.settle();
+  assert.equal(title.textContent, "Codex");
+  page.document.body.append(menu);
+  await page.settle();
+  assert.equal(title.textContent, "Claude");
+  page.cleanup[0]();
+  assert.equal(title.textContent, "Codex");
+});
+
+test("ignores mismatched and ambiguous menu labels", async (t) => {
+  const page = fixture(t, `${modeSwitch(en, "Codex", true)}${modeMenu("mode-options", "another-button")}`);
+  const menu = page.document.getElementById("mode-options");
+  page.run();
+  await page.settle();
+  assert.equal(menu.querySelector(".menu-title").textContent, "Codex");
+  menu.setAttribute("aria-labelledby", "mode-switch");
+  await page.settle();
+  assert.equal(menu.querySelector(".menu-title").textContent, "Claude");
+  menu.insertAdjacentHTML("beforeend", '<div role="menuitem"><span>Codex</span></div>');
+  await page.settle();
+  assert.equal(menu.querySelector(".menu-title").textContent, "Codex");
+});
