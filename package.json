@@ -1,0 +1,12 @@
+{
+  "name": "codex-label-customizer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check codex-label-customizer.js"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

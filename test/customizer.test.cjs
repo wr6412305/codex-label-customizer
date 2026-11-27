@@ -1,0 +1,149 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const { test } = require("node:test");
+const { JSDOM } = require("jsdom");
+
+const script = readFileSync(resolve(__dirname, "../codex-label-customizer.js"), "utf8");
+const zh = "切换模式，当前模式：Codex";
+const en = "Switch mode, current mode: Codex";
+const zhTW = "切換模式，目前模式：Codex";
+const weight = "data-codex-label-customizer-weight";
+const chevron = "data-codex-label-customizer-chevron";
+const style = 'style[data-codex-plus-ext="codex-label-customizer"]';
+
+function button(label = zh, contents = 'Codex<svg aria-hidden="true"></svg>') {
+  return `<button aria-label="${label}" aria-haspopup="menu">${contents}</button>`;
+}
+
+function fixture(t, markup = "") {
+  const { window } = new JSDOM(`<body>${markup}</body>`, {
+    pretendToBeVisual: true,
+    runScripts: "outside-only",
+    url: "app://-/index.html",
+  });
+  window.HTMLButtonElement.prototype.getClientRects = function () {
+    return this.closest("[hidden]") ? [] : [{}];
+  };
+  const cleanup = [];
+  window.codexPlus = { onCleanup: (callback) => cleanup.push(callback) };
+  t.after(() => {
+    for (const dispose of cleanup) dispose();
+    window.close();
+  });
+  const frame = () => new Promise((done) => window.requestAnimationFrame(done));
+  return {
+    document: window.document,
+    run: () => window.eval(script),
+    cleanup,
+    settle: async () => { await frame(); await frame(); },
+  };
+}
+
+test("targets the original button and retains its menu action and accessible name", async (t) => {
+  const page = fixture(t, `<h1>Codex</h1>${button(zh, '<span> Codex </span><svg aria-hidden="true"></svg>')}`);
+  const original = page.document.querySelector("button");
+  original.addEventListener("click", () => original.setAttribute("aria-expanded", "true"));
+  page.run();
+  await page.settle();
+
+  assert.equal(page.document.querySelector("button"), original);
+  assert.equal(original.querySelector("span").textContent, " Claude ");
+  assert.ok(original.querySelector("span").hasAttribute(weight));
+  assert.ok(original.querySelector("svg").hasAttribute(chevron));
+  assert.equal(original.getAttribute("aria-label"), zh);
+  assert.equal(page.document.querySelector("h1").textContent, "Codex");
+  original.click();
+  assert.equal(original.getAttribute("aria-expanded"), "true");
+});
+
+test("recognizes a button mounted after the script and a rebuilt button", async (t) => {
+  const page = fixture(t);
+  page.run();
+  await page.settle();
+  page.document.body.innerHTML = button(en);
+  await page.settle();
+  const oldButton = page.document.querySelector("button");
+  assert.equal(oldButton.textContent, "Claude");
+
+  oldButton.outerHTML = button(zhTW);
+  await page.settle();
+  assert.equal(oldButton.textContent, "Codex");
+  assert.equal(page.document.querySelector("button").textContent, "Claude");
+});
+
+test("reapplies after the host writes Codex to the same text node", async (t) => {
+  const page = fixture(t, button());
+  page.run();
+  await page.settle();
+  const label = page.document.querySelector("button").firstChild;
+  label.data = "Codex";
+  await page.settle();
+  assert.equal(label.data, "Claude");
+});
+
+test("does not overwrite a new mode or leave a stale patch if the accessible name disappears", async (t) => {
+  const page = fixture(t, button());
+  page.run();
+  await page.settle();
+  const target = page.document.querySelector("button");
+  target.removeAttribute("aria-label");
+  await page.settle();
+  assert.equal(target.textContent, "Codex");
+  assert.equal(target.hasAttribute(weight), false);
+
+  target.setAttribute("aria-label", zh);
+  await page.settle();
+  assert.equal(target.textContent, "Claude");
+  target.firstChild.data = "ChatGPT";
+  target.setAttribute("aria-label", "切换模式，当前模式：ChatGPT");
+  await page.settle();
+  assert.equal(target.textContent, "ChatGPT");
+  assert.equal(target.querySelector("svg").hasAttribute(chevron), false);
+});
+
+test("restores the original text when a second visible candidate appears", async (t) => {
+  const page = fixture(t, button());
+  page.run();
+  await page.settle();
+  const target = page.document.querySelector("button");
+  assert.equal(target.textContent, "Claude");
+  page.document.body.insertAdjacentHTML("beforeend", `<section hidden>${button(en)}</section>`);
+  await page.settle();
+  assert.equal(target.textContent, "Claude");
+  page.document.querySelector("section").hidden = false;
+  await page.settle();
+  assert.deepEqual([...page.document.querySelectorAll("button")].map((node) => node.textContent), ["Codex", "Codex"]);
+});
+
+test("does not patch an ambiguous text node or hide an unrelated icon", async (t) => {
+  const page = fixture(t, button(zh, '<span>Codex</span><svg aria-label="App logo"></svg>'));
+  page.run();
+  await page.settle();
+  const target = page.document.querySelector("button");
+  assert.equal(target.textContent, "Claude");
+  assert.equal(target.querySelector("svg").hasAttribute(chevron), false);
+  target.insertAdjacentHTML("afterbegin", "<span>Codex</span>");
+  await page.settle();
+  assert.equal(target.textContent, "CodexCodex");
+  assert.equal(target.querySelector(`[${weight}]`), null);
+});
+
+test("hot reload is idempotent and cleanup restores the native button", async (t) => {
+  const page = fixture(t, button(zh, 'Codex<svg data-icon="chevron-down"></svg><svg></svg>'));
+  page.run();
+  await page.settle();
+  page.run();
+  await page.settle();
+  const target = page.document.querySelector("button");
+  assert.equal(target.textContent, "Claude");
+  assert.equal(page.document.querySelectorAll(style).length, 1);
+  assert.equal(target.querySelectorAll(`[${chevron}]`).length, 1);
+  page.cleanup[0]();
+  assert.equal(target.textContent, "Claude");
+  page.cleanup[1]();
+  assert.equal(target.textContent, "Codex");
+  assert.equal(target.querySelector(`[${chevron}]`), null);
+  assert.equal(target.hasAttribute(weight), false);
+  assert.equal(page.document.querySelector(style), null);
+});
