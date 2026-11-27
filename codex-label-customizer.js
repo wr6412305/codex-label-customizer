@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Codex Label Customizer
 // @namespace    codex-label-customizer
-// @version      1.0.0
+// @version      1.0.1
 // @description  Customize the visible mode-switch label in Codex++.
 // @match        app://-/*
 // @run-at       document-start
@@ -16,6 +16,8 @@
   const buttonSelector = "button[aria-label]";
   const weightAttr = "data-codex-label-customizer-weight";
   const chevronAttr = "data-codex-label-customizer-chevron";
+  const wordmarkAttr = "data-codex-label-customizer-wordmark";
+  const displayAttr = "data-codex-label-customizer-display";
   const acceptedLabels = new Set([
     "switchmodecurrentmodecodex",
     "切换模式当前模式codex",
@@ -34,6 +36,12 @@
   style.textContent = `
     [${weightAttr}] { font-weight: 700 !important; }
     [${chevronAttr}] { visibility: hidden !important; }
+    [${wordmarkAttr}] { display: none !important; }
+    [${displayAttr}]::after {
+      content: attr(${displayAttr});
+      font-weight: 700;
+      white-space: nowrap;
+    }
   `;
 
   function isModeButton(element) {
@@ -60,14 +68,22 @@
     return match;
   }
 
-  function findChevron(button) {
-    const named = button.querySelectorAll(
+  function findWordmark(labelHost) {
+    const sibling = labelHost.nextElementSibling;
+    return labelHost.matches(".sr-only")
+      && sibling?.matches('svg[role="img"][aria-hidden="true"][data-no-autosize="true"]')
+      ? sibling
+      : null;
+  }
+
+  function findChevron(button, wordmark) {
+    const named = [...button.querySelectorAll(
       'svg.lucide-chevron-down, svg[data-lucide="chevron-down"], svg[data-icon="chevron-down"]',
-    );
+    )].filter((icon) => icon !== wordmark);
     if (named.length) return named.length === 1 ? named[0] : null;
 
     // Some Codex builds emit a single unlabelled SVG for the down arrow.
-    const icons = button.querySelectorAll("svg");
+    const icons = [...button.querySelectorAll("svg")].filter((icon) => icon !== wordmark);
     if (icons.length !== 1) return null;
     const icon = icons[0];
     return icon.matches("[aria-label], [aria-labelledby]") || icon.querySelector("title")
@@ -77,11 +93,13 @@
 
   function restore() {
     if (!active) return;
-    const { node, original, applied, labelHost, chevron } = active;
+    const { node, original, applied, labelHost, chevron, wordmark, displayHost } = active;
     active = null;
-    if (node.data === applied) node.data = original;
+    if (!wordmark && node.data === applied) node.data = original;
     labelHost.removeAttribute(weightAttr);
     chevron?.removeAttribute(chevronAttr);
+    wordmark?.removeAttribute(wordmarkAttr);
+    displayHost?.removeAttribute(displayAttr);
   }
 
   function reconcile() {
@@ -92,23 +110,34 @@
       .filter((button) => isModeButton(button) && isVisible(button));
     const button = buttons.length === 1 ? buttons[0] : null;
     const node = button ? findLabel(button) : null;
-    const chevron = button && hideChevron ? findChevron(button) : null;
+    const labelHost = node?.parentElement;
+    const wordmark = labelHost ? findWordmark(labelHost) : null;
+    const displayHost = wordmark?.parentElement;
+    const chevron = button && hideChevron ? findChevron(button, wordmark) : null;
 
     if (active?.button === button && node === active.node
-        && active.labelHost === node.parentElement
+        && active.labelHost === labelHost
         && node.data === active.applied
+        && active.wordmark === wordmark
+        && active.displayHost === displayHost
         && active.chevron === chevron) return;
 
     restore();
     if (!node || node.data.trim() !== "Codex") return;
+    if (labelHost.matches(".sr-only") && !wordmark) return;
 
     const original = node.data;
-    const applied = original.replace("Codex", () => displayLabel);
-    const labelHost = node.parentElement;
-    active = { button, node, original, applied, labelHost, chevron };
-    labelHost.setAttribute(weightAttr, "");
+    const applied = wordmark ? original : original.replace("Codex", () => displayLabel);
+    active = { button, node, original, applied, labelHost, chevron, wordmark, displayHost };
     chevron?.setAttribute(chevronAttr, "");
-    node.data = applied;
+    if (wordmark) {
+      // Leave the host's SVG and accessibility text in place for React and cleanup.
+      wordmark.setAttribute(wordmarkAttr, "");
+      displayHost.setAttribute(displayAttr, displayLabel);
+    } else {
+      labelHost.setAttribute(weightAttr, "");
+      node.data = applied;
+    }
   }
 
   function schedule() {
@@ -156,7 +185,10 @@
     childList: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["aria-label", "aria-labelledby", "data-icon", "data-lucide", "class", "style", "hidden"],
+    attributeFilter: [
+      "aria-label", "aria-labelledby", "aria-hidden", "role", "data-no-autosize",
+      "data-icon", "data-lucide", "class", "style", "hidden",
+    ],
   });
   window.addEventListener("resize", schedule, { passive: true });
   schedule();

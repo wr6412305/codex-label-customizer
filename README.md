@@ -2,7 +2,7 @@
 
 A single-file [Codex++](https://github.com/BigPizzaV3/CodexPlusPlus) user script that shows **Claude** instead of **Codex** on the sidebar mode switch, without the down arrow.
 
-It changes the displayed text inside the original button. The button still opens the same menu, keeps its native hover and focus styles, and moves with the window. The active mode, model and accessibility label do not change.
+It changes the displayed text inside the original button, including in builds that draw the Codex wordmark as an SVG instead of visible text. The button still opens the same menu, keeps its native hover and focus styles, and moves with the window. The active mode, model and accessibility label do not change.
 
 ## Install
 

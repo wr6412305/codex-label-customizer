@@ -10,6 +10,8 @@ const en = "Switch mode, current mode: Codex";
 const zhTW = "切換模式，目前模式：Codex";
 const weight = "data-codex-label-customizer-weight";
 const chevron = "data-codex-label-customizer-chevron";
+const wordmark = "data-codex-label-customizer-wordmark";
+const display = "data-codex-label-customizer-display";
 const style = 'style[data-codex-plus-ext="codex-label-customizer"]';
 
 function button(label = zh, contents = 'Codex<svg aria-hidden="true"></svg>') {
@@ -146,4 +148,39 @@ test("hot reload is idempotent and cleanup restores the native button", async (t
   assert.equal(target.querySelector(`[${chevron}]`), null);
   assert.equal(target.hasAttribute(weight), false);
   assert.equal(page.document.querySelector(style), null);
+});
+
+test("replaces the visible SVG wordmark, not the sr-only text in the current Codex markup", async (t) => {
+  const markup = `<span class="button-inner">
+    <span class="heading"><span class="flex">
+      <span class="sr-only">Codex</span>
+      <svg data-no-autosize="true" role="img" aria-hidden="true"><path></path></svg>
+    </span></span>
+    <svg aria-hidden="true"><path></path></svg>
+  </span>`;
+  const page = fixture(t, button(zh, markup));
+  const [glyph, arrow] = page.document.querySelectorAll("svg");
+  page.run();
+  await page.settle();
+
+  assert.equal(page.document.querySelector(".sr-only").textContent, "Codex");
+  assert.equal(page.document.querySelector(".flex").getAttribute(display), "Claude");
+  assert.ok(glyph.hasAttribute(wordmark));
+  assert.ok(arrow.hasAttribute(chevron));
+  assert.equal(glyph.hasAttribute(chevron), false);
+  assert.equal(page.document.querySelector("button").getAttribute("aria-label"), zh);
+  assert.match(page.document.querySelector(style).textContent, /content:\s*attr\(data-codex-label-customizer-display\)/);
+
+  page.cleanup[0]();
+  assert.equal(page.document.querySelector(`[${display}]`), null);
+  assert.equal(glyph.hasAttribute(wordmark), false);
+  assert.equal(arrow.hasAttribute(chevron), false);
+});
+
+test("leaves hidden text alone when the expected SVG wordmark is missing", async (t) => {
+  const page = fixture(t, button(zh, '<span class="sr-only">Codex</span>'));
+  page.run();
+  await page.settle();
+  assert.equal(page.document.querySelector(".sr-only").textContent, "Codex");
+  assert.equal(page.document.querySelector(`[${display}]`), null);
 });
