@@ -86,7 +86,7 @@ Get-Content "$env:APPDATA\Codex++\user_scripts\codex-label-customizer.js" -Total
 
 ```text
 // @name         Codex Label Customizer
-// @version      1.1.1
+// @version      1.1.2
 ```
 
 如果页面没有变化，请确认：

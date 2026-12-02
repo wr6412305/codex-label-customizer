@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Codex Label Customizer
 // @namespace    codex-label-customizer
-// @version      1.1.1
+// @version      1.1.2
 // @description  Customize the visible mode-switch and menu labels in Codex++.
 // @match        app://-/*
 // @run-at       document-start
@@ -82,8 +82,10 @@
 
   function findWordmark(labelHost) {
     const sibling = labelHost.nextElementSibling;
+    // Current Codex builds (26.1120+) draw the Codex logo as an SVG without role="img".
+    // Older builds used a lettermark SVG that did include role="img".
     return labelHost.matches(".sr-only")
-      && sibling?.matches('svg[role="img"][aria-hidden="true"][data-no-autosize="true"]')
+      && sibling?.matches('svg[aria-hidden="true"][data-no-autosize="true"]')
       ? sibling
       : null;
   }

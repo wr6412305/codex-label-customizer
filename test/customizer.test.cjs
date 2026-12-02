@@ -188,6 +188,27 @@ test("leaves hidden text alone when the expected SVG wordmark is missing", async
   assert.equal(page.document.querySelector(`[${display}]`), null);
 });
 
+test("replaces the Codex logo SVG that no longer has role=img (26.1120+)", async (t) => {
+  const markup = `<span class="button-inner">
+    <span class="heading"><span class="flex h-lh w-max items-center font-sans">
+      <span class="sr-only">Codex</span>
+      <svg aria-hidden="true" class="w-auto overflow-visible h-3.5" data-no-autosize="true" width="322" height="80" viewBox="0 0 322 80" fill="none"><path></path></svg>
+    </span></span>
+    <svg aria-hidden="true" class="text-tertiary"><path></path></svg>
+  </span>`;
+  const page = fixture(t, button(en, markup));
+  const [glyph, arrow] = page.document.querySelectorAll("svg");
+  page.run();
+  await page.settle();
+
+  assert.equal(page.document.querySelector(".sr-only").textContent, "Codex");
+  assert.equal(page.document.querySelector(".flex").getAttribute(display), "Claude");
+  assert.ok(glyph.hasAttribute(wordmark));
+  assert.ok(arrow.hasAttribute(chevron));
+  assert.equal(glyph.hasAttribute(chevron), false);
+  assert.equal(page.document.querySelector("button").getAttribute("aria-label"), en);
+});
+
 function modeSwitch(label = zh, contents = "Codex", expanded = false) {
   return `<button id="mode-switch" aria-label="${label}" aria-haspopup="menu"
     aria-expanded="${expanded}" aria-controls="mode-options">${contents}</button>`;
