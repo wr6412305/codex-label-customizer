@@ -1,0 +1,23 @@
+﻿ChatGPT 任务栏标题助手
+====================
+
+作用：把官方 ChatGPT.exe 窗口的 Windows 任务栏标题一直显示为 Claude。
+不会改 Codex++ 窗口标题，也不会修改官方安装文件或 Codex++ 用户脚本。
+
+Codex++ 用户脚本改不了 Windows 任务栏标题。官方应用会拦截页面改标题，并把系统窗口标题锁在 ChatGPT。这个 PowerShell 助手在进程外用 SetWindowTextW 修改官方窗口标题。
+
+把本目录里的脚本放到任意可写目录后，在该目录中启动或停止（脚本使用所在目录的路径，不依赖固定安装位置）。不要把这些脚本放到 Codex++ 的 user_scripts 或程序安装目录，也不要修改官方 ChatGPT 安装文件。
+
+启动（当前用户、当前会话，不会开机自启；重启电脑后需要再运行一次）：
+
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Start-ChatGPTTitle.ps1"
+
+停止：
+
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Stop-ChatGPTTitle.ps1"
+
+也可以在任务管理器中结束对应的 powershell.exe（命令行里带本目录的 Watch-ChatGPTTitle.ps1）。
+
+运行时会在本目录写入 watcher.pid。改标题的记录在 watcher.log。这两个文件不用提交。
+助手每隔 0.5 秒检查一次；官方应用关闭后再打开，也会继续改回 Claude。
+同一时间只应运行一份助手。停止助手后，窗口标题可能会被官方应用改回 ChatGPT。

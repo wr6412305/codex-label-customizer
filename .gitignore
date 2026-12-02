@@ -1,2 +1,4 @@
 node_modules/
 npm-debug.log*
+windows/chatgpt-taskbar-claude/watcher.pid
+windows/chatgpt-taskbar-claude/watcher.log

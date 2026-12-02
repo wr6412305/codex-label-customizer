@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Codex Label Customizer
 // @namespace    codex-label-customizer
-// @version      1.1.2
+// @version      1.2.0
 // @description  Customize the visible mode-switch and menu labels in Codex++.
 // @match        app://-/*
 // @run-at       document-start
